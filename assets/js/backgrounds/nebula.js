@@ -2,12 +2,9 @@ var pageHeight;
 var bg = initCanvas(function(w, h, c) {
 	rawWidth = w; rawHeight = h;
 	width = w; height = h;
-	if (!pageHeight) pageHeight = Math.max(document.body.scrollHeight, h) || h;
-	c.height = pageHeight;
-	c.style.height = pageHeight + "px";
 	sx = w / 1920; sy = h / 1080;
 	mScale = Math.min(sx, sy);
-	stars = createBgStars(800, w, pageHeight, { parallax: true });
+	syncPageHeight(c);
 	cons = buildCons();
 });
 var bgCtx = bg.ctx;
@@ -16,6 +13,20 @@ var sx = bg.sx(), sy = bg.sy(), mScale = bg.mScale();
 bg.canvas.style.position = "absolute";
 bg.canvas.style.top = "0";
 bg.canvas.style.left = "0";
+
+// Canvas must cover the whole document, which only settles once images load.
+function syncPageHeight(c) {
+	var ph = documentHeight();
+	if (!pageHeight || ph > pageHeight) {
+		stars = pageHeight
+			? extendBgStars(stars, 800, width, pageHeight, ph, { parallax: true })
+			: createBgStars(800, width, ph, { parallax: true });
+	}
+	pageHeight = ph;
+	c.height = pageHeight;
+	c.style.height = pageHeight + "px";
+}
+watchPageHeight(function() { syncPageHeight(bg.canvas); });
 
 var scrollDrift = 0.05;
 
@@ -27,7 +38,7 @@ function noise2D(x, y, t) {
 }
 
 // === Nebula gas (viewport-fixed, time-animated) ===
-function drawNebulaGas(t) {
+function drawNebulaGas(t, scrollY) {
   var blurred = document.createElement("canvas");
   var bw = width, bh = height * 0.85;
   blurred.width = bw;
@@ -54,18 +65,18 @@ function drawNebulaGas(t) {
   }
   bgCtx.save();
   bgCtx.filter = "blur(40px)";
-  bgCtx.drawImage(blurred, 0, 0, bw, bh, 0, 0, width, height * 0.85);
+  bgCtx.drawImage(blurred, 0, 0, bw, bh, 0, scrollY, width, height * 0.85);
   bgCtx.restore();
   bgCtx.filter = "none";
 }
 
 // === Bright cores (viewport-fixed) ===
-function drawBrightCore(t) {
+function drawBrightCore(t, scrollY) {
   var pulse = Math.sin(t * 0.005) * 0.2 + 0.8;
   var cores = [
-    { x: 650 * sx, y: 380 * sy, r: 80 * mScale, colour: "rgba(200, 150, 255, " + pulse * 0.18 + ")" },
-    { x: 850 * sx, y: 520 * sy, r: 60 * mScale, colour: "rgba(100, 200, 255, " + pulse * 0.15 + ")" },
-    { x: 500 * sx, y: 300 * sy, r: 100 * mScale, colour: "rgba(255, 150, 200, " + pulse * 0.12 + ")" },
+    { x: 650 * sx, y: 380 * sy + scrollY, r: 80 * mScale, colour: "rgba(200, 150, 255, " + pulse * 0.18 + ")" },
+    { x: 850 * sx, y: 520 * sy + scrollY, r: 60 * mScale, colour: "rgba(100, 200, 255, " + pulse * 0.15 + ")" },
+    { x: 500 * sx, y: 300 * sy + scrollY, r: 100 * mScale, colour: "rgba(255, 150, 200, " + pulse * 0.12 + ")" },
   ];
   for (var c of cores) {
     var grad = bgCtx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.r);
@@ -110,11 +121,11 @@ function animate() {
   bgCtx.fillStyle = "#030308";
   bgCtx.fillRect(0, sy, width, height);
 
-  drawNebulaGas(time);
+  drawNebulaGas(time, sy);
 
-  drawBrightCore(time);
+  drawBrightCore(time, sy);
 
-  renderBgStars(bgCtx, stars, time, undefined, sy);
+  renderBgStars(bgCtx, stars, time, undefined, sy, height);
 
   for (var ec of cons) {
     renderConstellationLines(bgCtx, ec.pts, ec.connections, "rgba(255, 255, 255, 0.12)", sy, ec.parallax);
@@ -152,7 +163,10 @@ function animate() {
     }
   }
 
-  requestAnimFrame(animate);
+  // While lenis drives scrolling, redraw from its loop instead, so the
+  // canvas uses the same scroll position as this frame's paint.
+  if (!window.lenis) requestAnimFrame(animate);
 }
 
+window.__bgTick = animate;
 animate();
