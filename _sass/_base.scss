@@ -836,12 +836,21 @@ footer.sticky-bottom {
 .projects {
   a {
     text-decoration: none;
+  }
 
-    &:hover {
-      .card-title {
-        color: var(--global-theme-color);
-      }
+  // Accent follows the whole card, since the card link no longer wraps the
+  // github icon row (nested anchors are invalid and break the card link).
+  .card:hover {
+    .card-title {
+      color: var(--global-theme-color);
     }
+  }
+
+  // Github row sits below the card link; pull it back into the card-body
+  // padding so spacing matches the previous layout.
+  .card-github-row {
+    margin-top: -1.25rem;
+    padding: 0 1.25rem 1.25rem;
   }
 
   .card {

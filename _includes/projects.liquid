@@ -1,7 +1,16 @@
 <div class="grid-sizer"></div>
 <div class="grid-item">
-  <a href="{% if project.redirect %}{{ project.redirect }}{% else %}{{ project.url | relative_url }}{% endif %}">
-    <div class="card hoverable">
+  {% if project.redirect %}
+    {% assign card_url = project.redirect %}
+  {% else %}
+    {% assign card_url = project.url | relative_url %}
+  {% endif %}
+  <div class="card hoverable">
+    {% comment %}
+      The card link must not wrap the github icon link (anchors cannot nest,
+      so the parser would pull the card out of its own link).
+    {% endcomment %}
+    <a href="{{ card_url }}">
       {% if project.img %}
         {%
           include figure.liquid
@@ -14,22 +23,22 @@
       <div class="card-body">
         <h2 class="card-title text-lowercase">{{ project.title }}</h2>
         <p class="card-text">{{ project.description }}</p>
-        <div class="row ml-1 mr-1 p-0">
-          {% if project.github %}
-            <div class="github-icon">
-              <div class="icon" data-toggle="tooltip" title="Code Repository">
-                <a href="{{ project.github }}"><i class="fa-brands fa-github gh-icon"></i></a>
-              </div>
-              {% if project.github_stars %}
-                <span class="stars" data-toggle="tooltip" title="GitHub Stars">
-                  <i class="fa-solid fa-star"></i>
-                  <span id="{{ project.github_stars }}-stars"></span>
-                </span>
-              {% endif %}
-            </div>
+      </div>
+    </a>
+    {% if project.github %}
+      <div class="row ml-1 mr-1 card-github-row">
+        <div class="github-icon">
+          <div class="icon" data-toggle="tooltip" title="Code Repository">
+            <a href="{{ project.github }}"><i class="fa-brands fa-github gh-icon"></i></a>
+          </div>
+          {% if project.github_stars %}
+            <span class="stars" data-toggle="tooltip" title="GitHub Stars">
+              <i class="fa-solid fa-star"></i>
+              <span id="{{ project.github_stars }}-stars"></span>
+            </span>
           {% endif %}
         </div>
       </div>
-    </div>
-  </a>
+    {% endif %}
+  </div>
 </div>
