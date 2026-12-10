@@ -633,6 +633,15 @@ function createBgStars(count, width, height, opts) {
   return stars;
 }
 
+// Grow a star field to cover a page that got taller, keeping existing star
+// positions stable so the field does not visibly reshuffle mid-scroll.
+function extendBgStars(stars, count, width, oldH, newH, opts) {
+  var extra = Math.max(1, Math.round(count * (newH - oldH) / Math.max(oldH, 1)));
+  var added = createBgStars(extra, width, newH - oldH, opts);
+  for (var i = 0; i < added.length; i++) added[i].y += oldH;
+  return stars.concat(added);
+}
+
 // Render a single background star with twinkle and optional parallax
 function renderBgStar(ctx, star, time, alpha, scrollY, height) {
   var tx = star.x;
@@ -781,9 +790,39 @@ function initCanvas(callback) {
             mScale: function() { return Math.min(w / 1920, h / 1080); } };
 }
 
+// ── Page height tracking ───────────────────────────────
+// Height of the document, i.e. the area a page-anchored canvas must cover.
+function documentHeight() {
+  return Math.max(document.body.scrollHeight,
+    document.documentElement.scrollHeight, window.innerHeight) || window.innerHeight;
+}
+
+// The document only reaches its final height once images and embeds finish
+// loading, so re-run cb whenever that height changes.
+function watchPageHeight(cb) {
+  var last = 0;
+  function update() {
+    var h = documentHeight();
+    if (h === last) return;
+    last = h;
+    cb();
+  }
+  window.addEventListener("load", update, { once: true });
+  window.addEventListener("resize", update, { passive: true });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(update);
+  if (window.ResizeObserver) {
+    new ResizeObserver(update).observe(document.body);
+  } else {
+    setInterval(update, 1000);
+  }
+  update();
+}
+
 // ── Lenis smooth scroll (loaded once from CDN) ─────────
+// Backgrounds paint at the native scroll offset so they line up with the
+// content; lenis drives that same offset from its raf loop below.
 window.getScrollY = function() {
-  return window.lenisScroll !== undefined ? window.lenisScroll
+  return window.scrollY !== undefined ? window.scrollY
     : document.documentElement.scrollTop || window.pageYOffset || 0;
 };
 
@@ -794,11 +833,14 @@ window.getScrollY = function() {
   s.src = 'https://unpkg.com/@studio-freight/lenis@1.0.42/dist/lenis.min.js';
   s.onload = function() {
     window.lenis = new Lenis({ duration: 0, syncTouch: true, wheelMultiplier: 1 });
-    window.lenisScroll = 0;
-    window.lenis.on('scroll', function(e) { window.lenisScroll = e.scroll; });
-    function lenisRaf(time) { window.lenis.raf(time); requestAnimationFrame(lenisRaf); }
+    // Page-anchored backgrounds hand animate() to this loop (window.__bgTick)
+    // so they redraw with the scroll lenis just applied, not one frame behind.
+    function lenisRaf(time) {
+      window.lenis.raf(time);
+      if (window.__bgTick) window.__bgTick(time);
+      requestAnimationFrame(lenisRaf);
+    }
     requestAnimationFrame(lenisRaf);
   };
-  s.onerror = function() { window.lenisScroll = 0; };
   document.head.appendChild(s);
 })();

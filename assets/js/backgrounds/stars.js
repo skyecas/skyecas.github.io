@@ -1,12 +1,24 @@
 var pageHeight;
 var bg = initCanvas(function(w, h, c) {
 	width = w; height = h;
-	if (!pageHeight) pageHeight = Math.max(document.body.scrollHeight, h) || h;
-	c.height = pageHeight;
-	c.style.height = pageHeight + "px";
+	syncPageHeight(c);
 });
 var bgCtx = bg.ctx;
 bg.canvas.style.position = "absolute";
+
+// Canvas must cover the whole document, which only settles once images load.
+function syncPageHeight(c) {
+	var ph = documentHeight();
+	if (!pageHeight || ph > pageHeight) {
+		stars = pageHeight
+			? extendBgStars(stars, 600, width, pageHeight, ph, { parallax: true })
+			: createBgStars(600, width, ph, { parallax: true });
+	}
+	pageHeight = ph;
+	c.height = pageHeight;
+	c.style.height = pageHeight + "px";
+}
+watchPageHeight(function() { syncPageHeight(bg.canvas); });
 
 bgCtx.fillStyle = "#110E19";
 bgCtx.fillRect(0, 0, width, pageHeight);
@@ -112,10 +124,7 @@ Satellite.prototype.reset = function() {
 }
 
 var isSpecialDate = false;
-var stars = [];
 var movers = [];
-
-stars = createBgStars(600, width, pageHeight, { parallax: true });
 
 for (var i = 10; i > 0; i--) { movers.push(new Satellite()); }
 for (var i = 1; i > 0; i--) { movers.push(new ShootingStar()); }
@@ -136,11 +145,13 @@ function animate() {
 
 	var sy = window.getScrollY ? window.getScrollY() : 0;
 
+	// Clear only the visible strip: everything outside it is off-screen, and
+	// the strip passes over it before it can become visible.
 	bgCtx.fillStyle = "#110E19";
-	bgCtx.fillRect(0, 0, width, pageHeight);
+	bgCtx.fillRect(0, sy - 50, width, height + 100);
 
 	cassTime++;
-	renderBgStars(bgCtx, stars, bgTime, undefined, sy);
+	renderBgStars(bgCtx, stars, bgTime, undefined, sy, height);
 	renderConstellationLines(bgCtx, cassCoords, consDataByName.CASSIOPEIA.connections, "rgba(255, 255, 255, 0.15)", sy, 0.3);
 	renderConstellationStars(bgCtx, cassCoords, consDataByName.CASSIOPEIA.mainIndices, cassTime, sy, 0.3);
 	renderConstellationLines(bgCtx, orionCoords, consDataByName.ORION.connections, "rgba(255, 255, 255, 0.12)", sy, 0.4);
@@ -155,7 +166,10 @@ function animate() {
 	bgTime++;
 	for (let m of movers) { m.update(); }
 
-	requestAnimFrame(animate);
+	// While lenis drives scrolling, redraw from its loop instead, so the
+	// canvas uses the same scroll position as this frame's paint.
+	if (!window.lenis) requestAnimFrame(animate);
 }
 
+window.__bgTick = animate;
 animate();

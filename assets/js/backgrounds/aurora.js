@@ -2,19 +2,14 @@ var pageHeight;
 var bg = initCanvas(function (w, h, c) {
     rawWidth = w; rawHeight = h;
     width = w; height = h;
-    if (!pageHeight) {
-        pageHeight = Math.max(document.body.scrollHeight, h) || h;
-    }
-    c.height = pageHeight;
-    c.style.height = pageHeight + "px";
     sx = w / 1920; sy = h / 1080;
     mScale = Math.min(sx, sy);
-    stars = createBgStars(200, w, pageHeight, { yBias: 1.2, parallax: true, twinkle: false });
     bands = [
         new AuroraBand(height * 0.15, height * 0.35, ["rgba(18, 239, 225, 0.4)", "rgba(229, 23, 191, 0.49)", "rgba(100, 240, 61, 0.75)"], 0.004, 0, 0.70),
         new AuroraBand(height * 0.35, height * 0.45, ["rgba(0, 220, 120, 0.35)", "rgba(50, 200, 100, 0.3)", "rgba(150, 50, 255, 0.2)"], 0.003, 3.2, 0.83),
         new AuroraBand(height * 0.55, height * 0.3 , ["rgba(100, 255, 200, 0.3)", "rgba(200, 100, 255, 0.25)", "rgba(0, 255, 80, 0.2)"], 0.002, 5.1, 0.97),
     ];
+    syncPageHeight(c);
     cons = buildCons();
 });
 var bgCtx = bg.ctx;
@@ -23,6 +18,21 @@ var sx = bg.sx(), sy = bg.sy(), mScale = bg.mScale();
 bg.canvas.style.position = "absolute";
 bg.canvas.style.top = "0";
 bg.canvas.style.left = "0";
+
+// Canvas must cover the whole document, which only settles once images load.
+function syncPageHeight(c) {
+    var ph = documentHeight();
+    if (!pageHeight || ph > pageHeight) {
+        stars = pageHeight
+            ? extendBgStars(stars, 200, width, pageHeight, ph, { yBias: 1.2, parallax: true, twinkle: false })
+            : createBgStars(200, width, ph, { yBias: 1.2, parallax: true, twinkle: false });
+    }
+    pageHeight = ph;
+    maxMountainScroll = 0; // re-anchor the mountains to the new page height
+    c.height = pageHeight;
+    c.style.height = pageHeight + "px";
+}
+watchPageHeight(function() { syncPageHeight(bg.canvas); });
 
 function AuroraBand(yBase, h, colours, speed, phase, bandParallax) {
 	this.yBase = yBase;
@@ -172,7 +182,7 @@ var dc = getDateColour();
         for (var b of bands) { b.render(time, sy); }
     }
 
-    renderBgStars(bgCtx, stars, time, undefined, sy);
+    renderBgStars(bgCtx, stars, time, undefined, sy, height);
 
     for (var ec of cons) {
         renderConstellationStars(bgCtx, ec.pts, ec.mainIndices, time, sy, ec.parallax);
@@ -199,7 +209,10 @@ var dc = getDateColour();
 
 drawMountains(sy);
 
-	requestAnimFrame(animate);
+	// While lenis drives scrolling, redraw from its loop instead, so the
+	// canvas uses the same scroll position as this frame's paint.
+	if (!window.lenis) requestAnimFrame(animate);
 }
 
+window.__bgTick = animate;
 animate();
